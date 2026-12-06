@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package mnemos.v1;
+
+option go_package = "github.com/elz7/proto/mnemos/v1;mnemosv1";
+
+message ChatRequest {
+    int64 user_id = 1;
+    string message = 2;
+}
+
+message ChatResponse {
+    string message = 1;
+}
+
+service RuntimeService {
+    rpc Chat(ChatRequest) returns (ChatResponse);
+}
