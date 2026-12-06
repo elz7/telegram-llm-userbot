@@ -15,20 +15,13 @@ import (
 	"github.com/nocturnium/llm-go-sdk/v6/pkg/providers/llamacpp"
 )
 
-type MessageList []Message
-
-type Message struct {
-	llms.Message
-	Time time.Time
-}
-
 type RuntimeService struct {
 	mnemosv1.UnimplementedRuntimeServiceServer
 
 	llm   *llamacpp.Client
 	db    *sql.DB
 	mu    *sync.Mutex
-	chats map[int64][]Message
+	chats map[int64]*Chat
 }
 
 func NewRuntimeService(llm *llamacpp.Client, db *sql.DB) *RuntimeService {
@@ -36,7 +29,7 @@ func NewRuntimeService(llm *llamacpp.Client, db *sql.DB) *RuntimeService {
 		llm:   llm,
 		db:    db,
 		mu:    &sync.Mutex{},
-		chats: make(map[int64][]Message),
+		chats: make(map[int64]*Chat),
 	}
 }
 
@@ -46,41 +39,33 @@ func (s *RuntimeService) Chat(ctx context.Context, req *mnemosv1.ChatRequest) (*
 
 	chat, ok := s.chats[req.UserId]
 	if !ok {
-		chat = make([]Message, 0, 3)
-		chat = append(chat, NewMessage("system", systemPrompt))
+		chat = NewChat(MaxChatSize)
+		chat.Append(NewMessage("system", systemPrompt))
 
 		var summary string
 
-		if err := s.db.QueryRowContext(ctx, `
-			SELECT summary
-			FROM summaries
-			WHERE user_id = ?
-		`, req.UserId).Scan(&summary); err == nil {
-			chat = append(chat, NewMessage("system",
+		err := s.db.QueryRowContext(ctx, `SELECT summary FROM summaries WHERE user_id = ?`, req.UserId).Scan(&summary)
+
+		if err == nil {
+			chat.Append(NewMessage("system",
 				fmt.Sprintf("Это резюме по нашему предыдущему диалогу. Учитывай эту информацию\n%s", summary)))
 		}
 	}
 
-	chat = append(chat, NewMessage("user", req.Message))
+	chat.Append(NewMessage("user", req.Message))
 	s.chats[req.UserId] = chat
 
 	s.mu.Unlock()
 
 	// Get answer from LLM
-	resp, err := s.llm.GenerateContent(ctx, MessageList(chat).Into())
+	resp, err := s.llm.GenerateContent(ctx, chat.Into())
 	if err != nil {
 		return nil, err
 	}
 
 	// Append model answer
 	s.mu.Lock()
-	chat = append(chat, NewMessage("assistant", resp.Content))
-
-	// Rotate chat
-	if len(chat) > MaxChatSize {
-		chat = append(chat[:1], chat[len(chat)-(MaxChatSize-1):]...)
-	}
-
+	chat.Append(NewMessage("assistant", resp.Content))
 	s.mu.Unlock()
 
 	return &mnemosv1.ChatResponse{Message: resp.Content}, nil
@@ -94,11 +79,10 @@ func (s *RuntimeService) RunChatsCleanup(ctx context.Context) {
 			case <-ticker.C:
 				s.mu.Lock()
 				for id, chat := range s.chats {
-					last := chat[len(chat)-1]
+					last := chat.Last()
 					if time.Since(last.Time) >= CleanupChatsEvery {
 						delete(s.chats, id)
-						messages := append([]Message(nil), chat[1:]...)
-						go s.saveChat(ctx, id, messages)
+						go s.saveChat(ctx, id, chat.CopyWithoutPrompt())
 					}
 				}
 				s.mu.Unlock()
@@ -135,16 +119,4 @@ func (s *RuntimeService) saveChat(ctx context.Context, userID int64, chat []Mess
 	}
 
 	logger.Info(resp.Content, zap.Int64("user_id", userID))
-}
-
-func (arr MessageList) Into() []llms.Message {
-	m := make([]llms.Message, 0, len(arr))
-	for _, e := range arr {
-		m = append(m, llms.Message{Role: e.Role, Content: e.Content})
-	}
-	return m
-}
-
-func NewMessage(role, content string) Message {
-	return Message{Role: llms.Role(role), Content: content, Time: time.Now()}
 }
