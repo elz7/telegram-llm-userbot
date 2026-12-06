@@ -1,12 +1,12 @@
 # Telegram LLM userbot
 
 # Requiriments
-Go
+Go<br>
 llama-server
 
 # Install
 ```bash
-$ git clone https://github.com/elz7/telegram-llm-userbot
+$ git clone https://github.com/elz7/telegram-llm-userbot.git
 $ cd telegram-llm-userbot
 ```
 
