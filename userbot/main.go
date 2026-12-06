@@ -249,6 +249,10 @@ func collectAccounts(dir string) []Account {
 			return err
 		}
 
+		if !d.IsDir() {
+			return nil
+		}
+
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
