@@ -24,7 +24,7 @@ import (
 
 const (
 	LogLevel          = zap.InfoLevel
-	CleanupChatsEvery = 20 * time.Second
+	CleanupChatsEvery = 1 * time.Hour
 	MaxChatSize       = 8
 )
 
