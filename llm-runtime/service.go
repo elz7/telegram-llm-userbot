@@ -36,11 +36,10 @@ func NewRuntimeService(llm *llamacpp.Client, db *sql.DB) *RuntimeService {
 func (s *RuntimeService) Chat(ctx context.Context, req *mnemosv1.ChatRequest) (*mnemosv1.ChatResponse, error) {
 	// Create new chat if not exist
 	s.mu.Lock()
-
 	chat, ok := s.chats[req.UserId]
 	if !ok {
 		chat = NewChat(MaxChatSize)
-		chat.Append(NewMessage("system", systemPrompt))
+		chat.Append(NewMessage("system", systemPrompt, time.Now()))
 
 		var summary string
 
@@ -48,13 +47,13 @@ func (s *RuntimeService) Chat(ctx context.Context, req *mnemosv1.ChatRequest) (*
 
 		if err == nil {
 			chat.Append(NewMessage("system",
-				fmt.Sprintf("Это резюме по нашему предыдущему диалогу. Учитывай эту информацию\n%s", summary)))
+				fmt.Sprintf("Это резюме по нашему предыдущему диалогу. Учитывай эту информацию\n%s", summary),
+				time.Now()))
 		}
 	}
 
-	chat.Append(NewMessage("user", req.Message))
+	chat.Append(NewMessage("user", req.Message, time.Now()))
 	s.chats[req.UserId] = chat
-
 	s.mu.Unlock()
 
 	// Get answer from LLM
@@ -65,7 +64,7 @@ func (s *RuntimeService) Chat(ctx context.Context, req *mnemosv1.ChatRequest) (*
 
 	// Append model answer
 	s.mu.Lock()
-	chat.Append(NewMessage("assistant", resp.Content))
+	chat.Append(NewMessage("assistant", resp.Content, time.Now()))
 	s.mu.Unlock()
 
 	return &mnemosv1.ChatResponse{Message: resp.Content}, nil

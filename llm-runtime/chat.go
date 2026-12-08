@@ -16,8 +16,8 @@ type Chat struct {
 	maxSize int
 }
 
-func NewMessage(role, content string) Message {
-	return Message{Role: llms.Role(role), Content: content, Time: time.Now()}
+func NewMessage(role, content string, time time.Time) Message {
+	return Message{Role: llms.Role(role), Content: content, Time: time}
 }
 
 func NewChat(maxSize int) *Chat {
