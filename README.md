@@ -1,6 +1,6 @@
 # Telegram LLM userbot
 
-# Requiriments
+# Requirements
 Go<br>
 llama-server
 
